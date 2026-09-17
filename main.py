@@ -29,6 +29,7 @@ from src.renderer import Renderer
 from src.pupil_detector import PupilDetector
 from src.metrics import MetricsCalculator, GazeInfoMetricsCalculator
 from src.offline_analyzer import run_offline_analysis
+from src.cursor_control import run_cursor_mode
 
 
 def parse_args():
@@ -67,6 +68,11 @@ Examples:
         "--demo",
         action="store_true",
         help="Run in demo mode (simulated gaze for testing)"
+    )
+    mode_group.add_argument(
+        "--cursor",
+        action="store_true",
+        help="Drive the OS mouse cursor with your gaze; blink to freeze/resume (Windows)"
     )
     
     # Display options
@@ -594,6 +600,8 @@ def main():
     
     if args.offline:
         return run_offline_mode(args)
+    elif args.cursor:
+        return run_cursor_mode(args)
     elif args.demo:
         return run_demo_mode(args)
     elif args.pupil_only:

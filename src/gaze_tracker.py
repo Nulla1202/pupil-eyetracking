@@ -2,13 +2,28 @@
 """
 GazeTracker - Wrapper class for GazeFollower library.
 Handles initialization, calibration, and real-time gaze data retrieval.
+The webcam adapter releases capture safely even when shutdown precedes camera startup,
+working around GazeFollower 1.0.1's missing thread guard and inverted capture-close check.
 """
 
+import os
 import time
 import threading
 from typing import Optional, Tuple, Any, Callable
+import cv2
 import numpy as np
 from gazefollower import GazeFollower
+from gazefollower.camera import WebCamCamera
+
+# Per-frame gaze diagnostics are off by default (they flood stdout at frame rate
+# and slow the cursor loop). Set GAZETRACK_DEBUG=1 to restore the chatty logs.
+_DEBUG = bool(os.environ.get("GAZETRACK_DEBUG"))
+
+
+class _GazeCamera(WebCamCamera):
+    def release(self):
+        self.close()
+        self._cap.release()
 
 
 class GazeTracker:
@@ -38,7 +53,7 @@ class GazeTracker:
             bool: True if initialization was successful, False otherwise.
         """
         try:
-            self._gaze_follower = GazeFollower()
+            self._gaze_follower = GazeFollower(camera=_GazeCamera())
             self._is_initialized = True
             return True
         except Exception as e:
@@ -110,27 +125,29 @@ class GazeTracker:
             # Get gaze info from GazeFollower
             gaze_info = self._gaze_follower.get_gaze_info()
 
-            # Debug logging
-            if gaze_info is None:
-                print(f"DEBUG: gaze_info is None")
-            else:
-                print(f"DEBUG: gaze_info.status = {gaze_info.status}")
-                if hasattr(gaze_info, 'filtered_gaze_coordinates'):
-                    print(f"DEBUG: filtered_gaze_coordinates = {gaze_info.filtered_gaze_coordinates}")
-                if hasattr(gaze_info, 'raw_gaze_coordinates'):
-                    print(f"DEBUG: raw_gaze_coordinates = {gaze_info.raw_gaze_coordinates}")
+            # Debug logging (opt-in via GAZETRACK_DEBUG)
+            if _DEBUG:
+                if gaze_info is None:
+                    print(f"DEBUG: gaze_info is None")
+                else:
+                    print(f"DEBUG: gaze_info.status = {gaze_info.status}")
+                    if hasattr(gaze_info, 'filtered_gaze_coordinates'):
+                        print(f"DEBUG: filtered_gaze_coordinates = {gaze_info.filtered_gaze_coordinates}")
+                    if hasattr(gaze_info, 'raw_gaze_coordinates'):
+                        print(f"DEBUG: raw_gaze_coordinates = {gaze_info.raw_gaze_coordinates}")
 
             if gaze_info is not None and gaze_info.status:
                 # Use filtered coordinates for smoothest tracking
                 coords = gaze_info.filtered_gaze_coordinates
                 if coords is not None and len(coords) >= 2:
                     x, y = float(coords[0]), float(coords[1])
-                    print(f"DEBUG: Updated gaze position to ({x}, {y})")
+                    if _DEBUG:
+                        print(f"DEBUG: Updated gaze position to ({x}, {y})")
                     self._last_gaze = (x, y)
                     self._last_timestamp = time.time()
-                else:
+                elif _DEBUG:
                     print(f"DEBUG: coords is None or has insufficient length: {coords}")
-            else:
+            elif _DEBUG:
                 print(f"DEBUG: Using last known gaze position: {self._last_gaze}")
 
             return (self._last_gaze[0], self._last_gaze[1], self._last_timestamp)
@@ -146,10 +163,21 @@ class GazeTracker:
         Args:
             camera_running_state: Current state of the camera
             timestamp: Timestamp of the frame
-            frame: The captured frame (BGR format)
+            frame: The captured frame (RGB — GazeFollower's camera converts
+                   BGR->RGB before invoking callbacks)
         """
+        if frame is None:
+            with self._frame_lock:
+                self._last_frame = None
+            return
+        # GazeFollower delivers RGB, but downstream consumers (PupilDetector)
+        # expect BGR and re-convert internally — cache BGR so they get true RGB.
+        if frame.ndim == 3 and frame.shape[2] == 3:
+            stored = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        else:
+            stored = frame.copy()
         with self._frame_lock:
-            self._last_frame = frame.copy() if frame is not None else None
+            self._last_frame = stored
     
     def enable_frame_callback(self) -> bool:
         """
