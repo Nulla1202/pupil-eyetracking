@@ -110,6 +110,17 @@ def _move_cursor(user32, x, y, screen_w, screen_h) -> None:
         pass
 
 
+def _close_calibration_window() -> None:
+    """Close the pygame display GazeFollower opened for preview/calibration."""
+    try:
+        import pygame
+
+        if pygame.display.get_init():
+            pygame.display.quit()
+    except Exception:
+        pass
+
+
 # --- stdin / signal driven shutdown -----------------------------------------
 
 def _watch_stdin(stop_event: threading.Event) -> None:
@@ -177,6 +188,12 @@ def run_cursor_mode(args) -> int:
             return 1
     if stop_event.is_set():
         return _bail()
+
+    # GazeFollower's preview/calibration leave their fullscreen pygame window
+    # open. Nothing pumps its events from here on, so Windows marks it "Not
+    # Responding" and the frozen frame covers the whole screen while the cursor
+    # moves underneath. Close it before tracking starts.
+    _close_calibration_window()
 
     # Blink detection: prefer the camera-frame EAR path (matches --pupil mode);
     # fall back to GazeFollower's eye-openness if frames aren't exposed.
