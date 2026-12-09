@@ -57,6 +57,17 @@ python main.py --pupil-only
 python main.py --offline video.mp4 --output-csv results.csv
 ```
 
+### Gaze Cursor Mode (Windows)
+```bash
+python main.py --cursor
+```
+Moves the Windows cursor to your gaze point after calibration.
+- Hold your eyes shut for about 0.4-1.4 s: freeze the cursor; do it again to resume.
+- Blink twice quickly (the second within about 0.6 s): quit cursor mode.
+
+Ordinary single blinks are ignored. Status lines (`@@GAZE {...}`) on stdout let a parent app follow the state;
+writing `STOP` to stdin quits.
+
 ### Demo Mode (No Camera Required)
 ```bash
 python main.py --demo

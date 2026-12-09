@@ -3,11 +3,12 @@
 Cursor control mode — drive the Windows mouse cursor with webcam gaze tracking.
 
 Turns GazeTrack into a headless service that moves the OS cursor to the user's
-gaze point. A blink toggles a "freeze" state:
+gaze point. Blink gestures (src/blink_gestures.py) control it:
 
-    * blink once  -> the cursor stops and pins in place (so you can dwell on an
-                     SSVEP click target without the pointer drifting away),
-    * blink again -> the cursor resumes following your eyes.
+    * one deliberate blink (eyes held shut ~0.4-1.4s) -> the cursor stops and
+      pins in place (so you can dwell on an SSVEP click target without the
+      pointer drifting away); another one -> it follows your eyes again,
+    * two quick blinks -> gaze cursor mode ends and the program exits.
 
 It is meant to be spawned by the NeuroBlocks desktop app when "Gaze Mode" is
 enabled, but it also runs on its own:
@@ -24,6 +25,7 @@ sentinel so a parent process (Electron) can follow the state:
     @@GAZE {"state": "frozen", "frozen": true}
     @@GAZE {"state": "error", "message": "..."}
     @@GAZE {"state": "stopped"}
+    @@GAZE {"state": "stopped", "reason": "doubleBlink"}   (ended by two quick blinks)
 
 The parent can stop the service gracefully by writing a line containing "STOP"
 to stdin, or by closing stdin (EOF). Ctrl+C also works for a standalone run.
@@ -41,18 +43,11 @@ from src.gaze_tracker import GazeTracker
 from src.physics import PhysicsCalculator
 from src.pupil_detector import PupilDetector
 from src.metrics import MetricsCalculator, GazeInfoMetricsCalculator
+from src.blink_gestures import BlinkGestures, HOLD, DOUBLE
 
 
 # Sentinel prefix for status lines the parent process parses out of stdout.
 GAZE_TAG = "@@GAZE "
-
-# A *deliberate* blink toggles freeze. Quick involuntary blinks (~0.1-0.3s) are
-# ignored so the cursor doesn't pin/unpin at random ~15-20x/min; the user holds
-# their eyes shut briefly (~0.4-1.4s) to toggle. The refractory period keeps one
-# long blink from registering as two toggles.
-DELIBERATE_BLINK_MIN_S = 0.4
-DELIBERATE_BLINK_MAX_S = 1.4
-TOGGLE_REFRACTORY_S = 0.7
 
 
 def emit(state: str, **extra) -> None:
@@ -216,8 +211,8 @@ def run_cursor_mode(args) -> int:
 
     frozen = False
     got_gaze = False
-    eye_closed_since = None
-    last_toggle = 0.0
+    gestures = BlinkGestures()
+    stop_reason = None
     last_heartbeat = 0.0
     emit("tracking", frozen=False)
 
@@ -245,19 +240,13 @@ def run_cursor_mode(args) -> int:
                     tracker.get_gaze_info(), now
                 ).is_blinking
 
-            # A deliberate blink (eyes held shut ~0.4-1.4s) toggles freeze on the
-            # rising edge of re-opening. Quick involuntary blinks are too short to
-            # qualify, so they don't disturb the cursor.
-            if is_blinking and eye_closed_since is None:
-                eye_closed_since = now
-            elif not is_blinking and eye_closed_since is not None:
-                closure = now - eye_closed_since
-                eye_closed_since = None
-                if (DELIBERATE_BLINK_MIN_S <= closure <= DELIBERATE_BLINK_MAX_S
-                        and now - last_toggle > TOGGLE_REFRACTORY_S):
-                    frozen = not frozen
-                    last_toggle = now
-                    emit("frozen" if frozen else "tracking", frozen=frozen)
+            gesture = gestures.update(is_blinking, now)
+            if gesture == HOLD:
+                frozen = not frozen
+                emit("frozen" if frozen else "tracking", frozen=frozen)
+            elif gesture == DOUBLE:
+                stop_reason = "doubleBlink"
+                break
 
             # Move the cursor only while actively tracking — never mid-blink (so a
             # blink can't yank the pointer), and not before the first real fix (so
@@ -278,6 +267,9 @@ def run_cursor_mode(args) -> int:
         tracker.release()
         if pupil_detector is not None:
             pupil_detector.release()
-        emit("stopped")
+        if stop_reason:
+            emit("stopped", reason=stop_reason)
+        else:
+            emit("stopped")
 
     return 0

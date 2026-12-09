@@ -72,7 +72,7 @@ Examples:
     mode_group.add_argument(
         "--cursor",
         action="store_true",
-        help="Drive the OS mouse cursor with your gaze; blink to freeze/resume (Windows)"
+        help="Drive the OS mouse cursor with your gaze; a long blink freezes/resumes, two quick blinks quit (Windows)"
     )
     
     # Display options
