@@ -14,6 +14,8 @@ A lone short closure is an ordinary involuntary blink and does nothing. A closur
 (resting the eyes) does nothing and cancels a pending double. The eyes must stay open for REOPEN_S before a
 closure counts as over, so a frame or two of flicker inside one long closure cannot split it into two short ones
 and fire DOUBLE by accident. After a gesture, REFRACTORY_S must pass before the next one counts.
+closure_start holds when the last finished closure began (the eyes-closed flag first went up), so the caller can
+look back from the start of a HOLD blink.
 """
 
 from typing import Optional
@@ -36,6 +38,7 @@ class BlinkGestures:
         self._opened_at: Optional[float] = None
         self._last_short_end: Optional[float] = None
         self._last_gesture = float("-inf")
+        self.closure_start: Optional[float] = None
 
     def update(self, closed: bool, now: float) -> Optional[str]:
         """Feed one sample; returns HOLD, DOUBLE or None."""
@@ -53,6 +56,7 @@ class BlinkGestures:
         start, end = self._closed_since, self._opened_at
         self._closed_since = None
         self._opened_at = None
+        self.closure_start = start
         return self._closure(start, end, now)
 
     def _closure(self, start: float, end: float, now: float) -> Optional[str]:

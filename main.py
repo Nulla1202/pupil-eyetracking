@@ -101,6 +101,13 @@ Examples:
         help="Skip camera preview"
     )
     parser.add_argument(
+        "--freeze-rewind",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="Cursor mode: a freezing blink puts the cursor back where it was this long before the eyes closed (0 = off)"
+    )
+    parser.add_argument(
         "--skip-calibration",
         action="store_true",
         help="Skip calibration (not recommended for gaze tracking)"

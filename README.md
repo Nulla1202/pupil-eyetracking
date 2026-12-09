@@ -66,7 +66,11 @@ Moves the Windows cursor to your gaze point after calibration.
 - Blink twice quickly (the second within about 0.6 s): quit cursor mode.
 
 Ordinary single blinks are ignored. Status lines (`@@GAZE {...}`) on stdout let a parent app follow the state;
-writing `STOP` to stdin quits.
+writing `STOP` to stdin quits, and `RESUME` releases a frozen cursor.
+
+`--freeze-rewind 1` makes the freezing blink first put the cursor back where it was 1 s before the eyes began to
+close (closing eyelids drag the gaze estimate down before the blink is detected); the `frozen` status line then
+carries the pinned pixel as `x` and `y`.
 
 ### Demo Mode (No Camera Required)
 ```bash
@@ -83,6 +87,7 @@ Options:
   --height HEIGHT       Window height (default: 1080)
   --skip-preview        Skip camera preview
   --skip-calibration    Skip calibration (not recommended)
+  --freeze-rewind SEC   Cursor mode: pin the cursor where it was SEC before a freezing blink (default: 0, off)
   --save-data FILE      Save gaze data to file on exit
   --ear-threshold VAL   EAR threshold for blink detection (default: 0.2)
 ```

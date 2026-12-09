@@ -67,6 +67,13 @@ class BlinkGesturesTest(unittest.TestCase):
         self.assertEqual(Feeder().open(0.5).blink(0.7).hold(True, 0.1).open(0.1).blink(0.1).open(1.0).fired,
                          [HOLD])
 
+    def test_hold_reports_when_the_closure_began(self):
+        f = Feeder().open(0.5)
+        began = f.t
+        f.blink(0.7).open(0.5)
+        self.assertEqual(f.fired, [HOLD])
+        self.assertAlmostEqual(f.gestures.closure_start, began, delta=STEP)
+
     def test_hold_then_later_double(self):
         f = Feeder().open(0.5).blink(0.7).open(1.5).blink(0.15).blink(0.15).open(1.0)
         self.assertEqual(f.fired, [HOLD, DOUBLE])
